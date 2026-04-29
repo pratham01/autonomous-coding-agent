@@ -1,4 +1,4 @@
-# Offline Autonomous Coding Agent
+# Autonomous Coding Agent
 
 A completely offline AI-powered autonomous coding agent that runs locally using Ollama and Python. No internet connection required.
 

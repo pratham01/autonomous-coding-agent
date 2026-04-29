@@ -14,7 +14,7 @@ from src.core.config import settings
 from src.core.bootstrap import initialize_system
 
 app = FastAPI(
-    title="Offline Autonomous Coding Agent",
+    title="Autonomous Coding Agent",
     description="AI-powered autonomous coding agent that runs completely offline with Ollama",
     version="1.0.0"
 )
