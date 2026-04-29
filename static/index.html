@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Offline AI Agent</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        :root { --bg-primary: #0f0f23; --bg-secondary: #1a1a2e; --bg-tertiary: #16213e; --accent: #00d9ff; --accent-hover: #00ff88; --text-primary: #eee; --text-secondary: #8b949e; --border: #30363d; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg-primary); color: var(--text-primary); min-height: 100vh; }
+        .container { width: 100%; max-width: 100%; padding: 16px 24px; }
+        h1 { color: var(--accent); margin-bottom: 16px; font-size: 1.5rem; font-weight: 600; }
+        .prompt-box { background: var(--bg-secondary); padding: 20px; border-radius: 12px; margin-bottom: 16px; border: 1px solid var(--border); }
+        textarea { width: 100%; height: 100px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); padding: 12px; font-size: 15px; resize: vertical; transition: border-color 0.2s; }
+        textarea:focus { outline: none; border-color: var(--accent); }
+        textarea::placeholder { color: var(--text-secondary); }
+        button { background: var(--accent); color: var(--bg-primary); border: none; padding: 10px 24px; font-size: 14px; font-weight: 600; border-radius: 8px; cursor: pointer; margin-top: 12px; transition: all 0.2s; }
+        button:hover { background: var(--accent-hover); transform: translateY(-1px); }
+        button:disabled { background: var(--text-secondary); cursor: not-allowed; transform: none; }
+        .status { margin-top: 12px; color: var(--accent-hover); font-size: 14px; }
+        .error { color: #ff6b6b; }
+        .results { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+        @media (max-width: 900px) { .results { grid-template-columns: 1fr; } }
+        .panel { background: var(--bg-secondary); padding: 16px; border-radius: 12px; border: 1px solid var(--border); }
+        .panel h2 { color: var(--accent); margin-bottom: 12px; font-size: 16px; font-weight: 500; }
+        .content { background: var(--bg-tertiary); padding: 12px; border-radius: 8px; min-height: 150px; max-height: 350px; overflow-y: auto; white-space: pre-wrap; font-family: monospace; font-size: 13px; line-height: 1.5; }
+        .graph-container { background: var(--bg-tertiary); padding: 12px; border-radius: 8px; min-height: 250px; }
+        .metadata { background: var(--bg-secondary); padding: 16px; border-radius: 12px; margin-top: 16px; border: 1px solid var(--border); }
+        .metadata h2 { color: var(--accent); margin-bottom: 12px; font-size: 16px; font-weight: 500; }
+        .metadata-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+        .meta-item { background: var(--bg-tertiary); padding: 10px; border-radius: 6px; }
+        .meta-item label { color: var(--accent); font-size: 11px; display: block; text-transform: uppercase; letter-spacing: 0.5px; }
+        .meta-item span { font-size: 14px; font-weight: 500; }
+        .agents { margin-top: 12px; }
+        .agents label { color: var(--text-secondary); font-size: 12px; margin-right: 8px; }
+        .agent-tag { display: inline-block; background: var(--accent); color: var(--bg-primary); padding: 3px 10px; border-radius: 20px; margin: 2px; font-size: 12px; font-weight: 500; }
+        .loading { display: flex; align-items: center; gap: 10px; }
+        .spinner { width: 18px; height: 18px; border: 2px solid var(--bg-tertiary); border-top: 2px solid var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        /* Live Log Styles */
+        .live-log { background: #0d1117; border-radius: 8px; margin-top: 16px; max-height: 300px; overflow-y: auto; }
+        .log-header { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid var(--border); background: var(--bg-secondary); border-radius: 8px 8px 0 0; }
+        .log-header h3 { color: var(--accent); font-size: 14px; font-weight: 500; }
+        .log-count { background: var(--accent); color: var(--bg-primary); padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+        .log-content { padding: 12px; font-family: 'SF Mono', 'Monaco', 'Inconsolata', monospace; font-size: 12px; line-height: 1.6; }
+        .log-entry { padding: 4px 8px; border-radius: 4px; margin-bottom: 4px; }
+        .log-entry:hover { background: rgba(0, 217, 255, 0.1); }
+        .log-time { color: var(--text-secondary); margin-right: 8px; }
+        .log-type { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 600; margin-right: 8px; text-transform: uppercase; }
+        .log-type.agent_created { background: #a371f7; color: #fff; }
+        .log-type.agent_progress { background: #58a6ff; color: #fff; }
+        .log-type.llm_call { background: #f0883e; color: #fff; }
+        .log-type.tool_used { background: #7ee787; color: #0d1117; }
+        .log-type.task_executing { background: #ff7b72; color: #fff; }
+        .log-type.task_planning { background: #d29922; color: #fff; }
+        .log-type.task_completed { background: #238636; color: #fff; }
+        .log-type.file_operation { background: #a5d6ff; color: #0d1117; }
+        .log-type.code_execution { background: #d2a8ff; color: #0d1117; }
+        .log-type.terminal_output { background: #8b949e; color: #fff; }
+        .log-message { color: var(--text-primary); }
+        .log-message.success { color: #7ee787; }
+        .log-message.error { color: #ff6b6b; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 Offline AI Agent</h1>
+        
+        <div class="prompt-box">
+            <textarea id="prompt" placeholder="Enter your task... e.g., 'Add 2+2 and store in a file'"></textarea>
+            <button id="executeBtn" onclick="executeTask()">Execute Task</button>
+            <div id="status"></div>
+        </div>
+
+        <!-- Live Log Panel -->
+        <div class="live-log" id="liveLog" style="display:none;">
+            <div class="log-header">
+                <h3>📡 Live Execution Log</h3>
+                <span class="log-count" id="logCount">0</span>
+            </div>
+            <div class="log-content" id="logContent"></div>
+        </div>
+
+        <div class="results" id="results" style="display:none;">
+            <div class="panel">
+                <h2>📝 Response</h2>
+                <div class="content" id="response"></div>
+            </div>
+            <div class="panel">
+                <h2>🧠 Knowledge Graph</h2>
+                <div class="graph-container" id="knowledgeGraph"></div>
+            </div>
+        </div>
+
+        <div class="metadata" id="metadata" style="display:none;">
+            <h2>📊 Execution Metadata</h2>
+            <div class="metadata-grid" id="metadataGrid"></div>
+            <div class="agents" id="agents"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = '/api';
+        let eventSource = null;
+        let logEntries = [];
+
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString('en-US', { hour12: false });
+        }
+
+        function getLogTypeClass(type) {
+            const map = {
+                'agent_created': 'agent_created',
+                'agent_started': 'agent_created',
+                'agent_progress': 'agent_progress',
+                'agent_completed': 'agent_progress',
+                'llm_call': 'llm_call',
+                'tool_used': 'tool_used',
+                'task_executing': 'task_executing',
+                'task_planning': 'task_planning',
+                'task_completed': 'task_completed',
+                'task_failed': 'task_executing',
+                'file_operation': 'file_operation',
+                'code_execution': 'code_execution',
+                'terminal_output': 'terminal_output'
+            };
+            return map[type] || '';
+        }
+
+        function getLogMessage(data, type) {
+            if (type === 'agent_created') return `Created agent: ${data.agent_name} (${data.purpose})`;
+            if (type === 'agent_progress') return `${data.step}: ${data.message}`;
+            if (type === 'llm_call') return `LLM call to ${data.model} (${data.response_time?.toFixed(2)}s)`;
+            if (type === 'tool_used') return `Tool: ${data.tool_name} - ${data.success ? 'Success' : 'Failed'}`;
+            if (type === 'task_executing') return data.message || 'Executing task...';
+            if (type === 'task_planning') return data.message || 'Planning...';
+            if (type === 'file_operation') return `${data.operation}: ${data.path}`;
+            if (type === 'code_execution') return `${data.language}: ${data.success ? 'Success' : 'Failed'}`;
+            if (type === 'terminal_output') return data.output;
+            if (type === 'task_completed') return 'Task completed successfully';
+            if (type === 'task_failed') return `Task failed: ${data.message || 'Unknown error'}`;
+            return JSON.stringify(data);
+        }
+
+        function addLogEntry(type, data) {
+            const logContent = document.getElementById('logContent');
+            const logCount = document.getElementById('logCount');
+            
+            const entry = { type, data, timestamp: new Date().toISOString() };
+            logEntries.push(entry);
+            
+            const typeClass = getLogTypeClass(type);
+            const message = getLogMessage(data, type);
+            const isError = type === 'task_failed' || (data && data.success === false);
+            
+            const html = `
+                <div class="log-entry">
+                    <span class="log-time">${formatTime(entry.timestamp)}</span>
+                    <span class="log-type ${typeClass}">${type}</span>
+                    <span class="log-message ${isError ? 'error' : ''}">${message}</span>
+                </div>
+            `;
+            
+            logContent.innerHTML += html;
+            logContent.scrollTop = logContent.scrollHeight;
+            logCount.textContent = logEntries.length;
+        }
+
+        function clearLogs() {
+            logEntries = [];
+            document.getElementById('logContent').innerHTML = '';
+            document.getElementById('logCount').textContent = '0';
+        }
+
+        function showResults(data) {
+            document.getElementById('results').style.display = 'grid';
+            document.getElementById('metadata').style.display = 'block';
+            
+            // Response
+            document.getElementById('response').textContent = data.content || 'No response';
+            
+            // Knowledge Graph
+            if (data.knowledge_graph) {
+                document.getElementById('knowledgeGraph').innerHTML = data.knowledge_graph;
+            } else {
+                document.getElementById('knowledgeGraph').textContent = 'No knowledge graph generated';
+            }
+
+            // Metadata
+            const meta = data.metadata || {};
+            const metaHtml = `
+                <div class="meta-item"><label>Execution Time</label><span>${data.execution_time?.toFixed(2) || 0}s</span></div>
+                <div class="meta-item"><label>Steps Executed</label><span>${meta.steps_executed || 0}</span></div>
+                <div class="meta-item"><label>Success</label><span>${data.success ? '✓ Yes' : '✗ No'}</span></div>
+                <div class="meta-item"><label>Agents Created</label><span>${data.agents_created?.length || 0}</span></div>
+            `;
+            document.getElementById('metadataGrid').innerHTML = metaHtml;
+
+            // Agents
+            if (data.agents_created?.length) {
+                const agentsHtml = data.agents_created.map(a => 
+                    `<span class="agent-tag">${a.name}</span>`
+                ).join('');
+                document.getElementById('agents').innerHTML = `<label>Agents:</label>${agentsHtml}`;
+            }
+        }
+
+        async function executeTask() {
+            const prompt = document.getElementById('prompt').value.trim();
+            const btn = document.getElementById('executeBtn');
+            const status = document.getElementById('status');
+            
+            if (!prompt) {
+                status.innerHTML = '<span class="error">Please enter a prompt</span>';
+                return;
+            }
+
+            btn.disabled = true;
+            status.innerHTML = '<div class="loading"><div class="spinner"></div>Starting execution...</div>';
+            
+            // Show and clear logs
+            document.getElementById('liveLog').style.display = 'block';
+            clearLogs();
+            document.getElementById('results').style.display = 'none';
+            document.getElementById('metadata').style.display = 'none';
+
+            // Close existing EventSource if any
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            // Create EventSource for streaming
+            try {
+                eventSource = new EventSource(`${API_URL}/execute/stream`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ task: prompt })
+                });
+                
+                // Override the send to handle POST body
+                const originalSend = eventSource.send;
+                eventSource.send = function(data) {};
+            } catch (e) {
+                console.log('EventSource not supported, falling back to regular request');
+            }
+            
+            // Since EventSource doesn't support POST body well, let's use fetch with ReadableStream
+            // Close the EventSource attempt
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+            }
+
+            // Use streaming fetch instead
+            try {
+                const response = await fetch(`${API_URL}/execute/stream`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ task: prompt })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop(); // Keep incomplete line in buffer
+                    
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            try {
+                                const data = JSON.parse(line.slice(6));
+                                handleStreamEvent(data);
+                            } catch (e) {
+                                console.log('Parse error:', e);
+                            }
+                        }
+                    }
+                }
+            } catch (err) {
+                status.innerHTML = `<span class="error">Error: ${err.message}</span>`;
+                btn.disabled = false;
+            }
+        }
+
+        function handleStreamEvent(data) {
+            const type = data.type;
+            const status = document.getElementById('status');
+            
+            if (type === 'started') {
+                status.innerHTML = '<div class="loading"><div class="spinner"></div>Processing...</div>';
+                addLogEntry(type, { message: 'Task started' });
+            }
+            else if (type === 'ping') {
+                // Keepalive, ignore
+            }
+            else if (type === 'completed') {
+                status.innerHTML = '<span class="status">✓ Completed!</span>';
+                addLogEntry(type, { message: 'Execution completed' });
+                showResults(data);
+            }
+            else if (type === 'task_error') {
+                status.innerHTML = `<span class="error">Error: ${data.message}</span>`;
+                addLogEntry('task_failed', { message: data.message });
+            }
+            else if (type === 'error') {
+                status.innerHTML = `<span class="error">Error: ${data.message}</span>`;
+                addLogEntry('error', { message: data.message });
+            }
+            else {
+                // Regular event - log it
+                addLogEntry(type, data.data || data);
+                
+                // Update status based on event type
+                if (type === 'agent_created') {
+                    status.innerHTML = '<div class="loading"><div class="spinner"></div>Creating agents...</div>';
+                } else if (type === 'task_executing') {
+                    status.innerHTML = '<div class="loading"><div class="spinner"></div>Executing...</div>';
+                }
+            }
+            
+            // Enable button when done
+            if (type === 'completed' || type === 'task_error' || type === 'error') {
+                document.getElementById('executeBtn').disabled = false;
+            }
+        }
+
+        // Check health on load
+        fetch(API_URL + '/health').then(r => r.json()).then(d => {
+            console.log('Health:', d);
+        }).catch(e => {
+            console.log('Health check failed:', e);
+        });
+    </script>
+</body>
+</html>
